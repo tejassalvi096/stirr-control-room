@@ -245,6 +245,37 @@ textarea{min-height:96px;resize:vertical;font-family:"JetBrains Mono",monospace;
 .stack td input,.stack td select{max-width:100%}}
 @media (max-width:640px){main{padding:16px 12px 70px}.tile .v{font-size:32px}.cal{gap:2px}.cell{min-height:56px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* role-based home */
+.hhead{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:2px 0 16px}
+.role-switch{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.role-switch .chip{border:0;cursor:pointer;font-family:inherit}
+.qrow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.qrow:last-child{border-bottom:0}
+.qrow .qmain{flex:1 1 240px;min-width:0}
+.board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px}
+.bcol{background:var(--line-soft);border-radius:8px;padding:9px;min-height:110px}
+.bcol h4{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px;margin:0 0 2px}
+.bhint{font-size:11px;color:var(--faint);margin-bottom:8px}
+.bempty{font-size:12px;color:var(--faint);padding:6px 2px}
+.bcard{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 9px;margin-bottom:7px;cursor:pointer}
+.bcard:hover{border-color:var(--purple)}
+.bcard.late{border-color:var(--red);background:var(--red-soft)}
+.bc-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px}
+.bc-t{font-size:12.5px;color:var(--muted);margin:4px 0 7px;line-height:1.35}
+.bc-foot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.qgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:13px 14px;display:flex;flex-direction:column;gap:8px}
+.qcard.late{border-color:var(--red)}
+.qc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qc-t{font-size:15px;font-weight:600;line-height:1.35}
+.qc-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;font-size:12.5px}
+.qc-foot a{color:var(--purple);font-weight:600;text-decoration:none}
+a[data-act="opencal"],a[data-act="openpost"],a[data-act="openlead"]{color:var(--purple);font-weight:600;text-decoration:none}
+a[data-act="opencal"]:hover,a[data-act="openpost"]:hover,a[data-act="openlead"]:hover{text-decoration:underline}
+nav.tabs.more-row{border-top:1px solid var(--line-soft)}
+nav.tabs.more-row button{font-size:12px;font-weight:500;padding:7px 11px}
+nav.tabs button.more-toggle{margin-left:auto}
 </style>
 </head>
 <body>
@@ -316,8 +347,8 @@ var sb=null;
 var S={profiles:[],people:[],clients:[],tasks:[],recurring:[],recurDone:[],posts:[],finance:[],invoices:[],expenses:[],leads:[],settings:[],goal:null,notes:[],agentActivity:[],overheads:[],payouts:[],timeLogs:[]};
 var ME=null, SESSION=null;
 
-var TABLES=["profiles","people","clients","tasks","recurring","recur_done","posts","client_finance","invoices","expenses","leads","settings","notes","agent_activity","post_metrics","kpi_targets","follower_history","overheads","freelancer_payouts","time_logs"];
-var KEYMAP={recur_done:"recurDone",client_finance:"finance",agent_activity:"agentActivity",post_metrics:"postMetrics",kpi_targets:"kpiTargets",follower_history:"followerHistory",freelancer_payouts:"payouts",time_logs:"timeLogs"};
+var TABLES=["profiles","people","clients","tasks","recurring","recur_done","posts","client_finance","invoices","expenses","leads","settings","notes","agent_activity","post_metrics","kpi_targets","follower_history","overheads","freelancer_payouts","time_logs","wa_asks","wa_groups"];
+var KEYMAP={wa_asks:"asks",wa_groups:"waGroups",recur_done:"recurDone",client_finance:"finance",agent_activity:"agentActivity",post_metrics:"postMetrics",kpi_targets:"kpiTargets",follower_history:"followerHistory",freelancer_payouts:"payouts",time_logs:"timeLogs"};
 
 /* ---- demo (offline) backend so the app can be tried before Supabase ---- */
 var DEMO_DB=null;
@@ -495,16 +526,336 @@ function peopleSelect(selId,attrs,blank){
 /* ============================================================ UI state */
 var UI={tab:"today",perfMonth:"",tWho:"all",tStatus:"open",tClient:"all",client:null,calClient:"",calMonth:"",monMonth:"",showPaste:false,addClient:false,post:null,leadQ:"",leadStage:"all",leadSeg:"all",leadFlag:"",leadOwner:"",leadPage:1,lead:null,leadMsgs:{},taskQ:"",tDue:"",tWhoSet:false};
 
+/* ============================================================ role-based home */
+var DESIGN_LEAD=2; /* days before a post's date that its design should be ready */
+function roleOf(name){ var n=String(name||"").toLowerCase(); if(n.indexOf("bhavana")===0) return "social"; if(n.indexOf("shubham")===0) return "design"; if(n.indexOf("tejas")===0||n.indexOf("snehal")===0) return "boss"; return ""; }
+function canSwitch(){ var mine=roleOf(myName()); return isManager()&&!(!financeOn()&&(mine==="social"||mine==="design")); }
+function homeRole(){ if(!canSwitch()) return roleOf(myName())||"member"; return UI.viewAs||"boss"; }
+function previewing(){ return canSwitch()&&!!UI.viewAs&&(UI.viewAs==="social"||UI.viewAs==="design"); }
+function personFor(role){ var hit=null; S.people.forEach(function(p){ if(!hit&&roleOf(p.name)===role) hit=p; }); return hit; }
+function asPerson(role){ return (role==="social"||role==="design")?(personFor(role)||myPerson()):myPerson(); }
+function nextStatus(s){ var i=POST_STATUS.indexOf(s); return (i>=0&&i<POST_STATUS.length-1)?POST_STATUS[i+1]:null; }
+function clip(s,n){ s=String(s||""); return s.length>n?s.slice(0,n-1)+"…":s; }
+function dayTag(ds){ var t=today(); if(ds===t) return "today"; if(ds===addDays(t,1)) return "tomorrow"; if(ds<t) return Math.round((parseISO(t)-parseISO(ds))/86400000)+"d ago"; return wdayShort(ds)+" "+fmtD(ds); }
+function whenTag(ds){ return ds<today()?"was due "+dayTag(ds):"goes live "+dayTag(ds); }
+function plural(n,w){ return n+" "+w+(n===1?"":"s"); }
+function advBtn(p){ var n=nextStatus(p.status); if(!n) return ""; return '<button class="btn sm" data-act="poststatus" data-v="'+p.id+'" data-k="'+n+'">'+(n==="Designed"?"Mark designed":"Move to "+n)+'</button>'; }
+function homeHead(role,line){
+  var hr=new Date().getHours(), g=hr<12?"Good morning":hr<17?"Good afternoon":"Good evening";
+  var pp=previewing()?asPerson(role):null, nm=pp?pp.name:myName();
+  var sw="";
+  if(canSwitch()){
+    sw='<div class="role-switch"><span class="eyebrow">View as</span>'
+     +[["boss","Studio"],["social","Bhavana"],["design","Shubham"]].map(function(r){ return '<button class="chip '+((UI.viewAs||"boss")===r[0]?"lime":"grey")+'" data-act="viewas" data-v="'+r[0]+'">'+r[1]+'</button>'; }).join("")+'</div>';
+  }
+  return '<div class="hhead"><div><div class="hello-hi">'+g+', <em>'+esc(nm)+'</em></div><div class="hello-sub">'+esc(line)+'</div></div><span class="spacer"></span>'+sw+'</div>'
+   +(previewing()?'<div class="banner">Previewing '+esc(nm)+'\'s home. Buttons you press here are recorded as you.</div>':"");
+}
+function routineCard(role){
+  var t=today(), pp=previewing()?asPerson(role):myPerson(), nm=pp?pp.name:myName();
+  var rec=S.recurring.filter(function(r){ return dueOn(r,t); }).filter(function(r){ return !nm||r.owner_name===nm||r.owner_name==="Everyone"; }).sort(function(a,b){ return (a.sort||0)-(b.sort||0); });
+  var ro=previewing();
+  var done=rec.filter(function(r){ return doneRow(r.id,t,nm); }).length;
+  return '<div class="sec"><div class="sec-head"><h2 class="h-sec">Daily routine</h2><span class="sub">'+(ro?"read-only while previewing":"tick each as you finish it")+'</span><span class="spacer"></span><span class="chip '+(rec.length&&done===rec.length?"green":"grey")+'">'+done+"/"+rec.length+' done</span></div><div class="card">'
+   +(rec.length?rec.map(function(r){
+      var dr=doneRow(r.id,t,nm);
+      return '<'+(ro?'div':'button')+' class="check'+(dr?" done":"")+'"'+(ro?'':' data-act="recur" data-v="'+r.id+'"')+'><span class="box">✓</span><span><span class="t">'+esc(r.title)+'</span><br><span class="m">'+esc(r.owner_name)+" · "+esc(r.time_text||"—")+(dr?(" · done "+fmtDT(dr.created_at)):"")+'</span></span></'+(ro?'div':'button')+'>';
+    }).join(""):'<div class="empty">Nothing scheduled today.</div>')
+   +'</div></div>';
+}
+function personTasks(role){
+  var pp=asPerson(role); if(!pp) return "";
+  var list=S.tasks.filter(function(x){ return x.owner_id===pp.id&&isOpen(x); }).sort(function(a,b){ return (a.due||"9999")<(b.due||"9999")?-1:1; });
+  return '<div class="sec"><div class="sec-head"><h2 class="h-sec">Your tasks</h2><span class="sub">'+plural(list.length,"open task")+', soonest first</span></div>'+(list.length?taskTable(list.slice(0,12),true):'<div class="card"><div class="empty">No open tasks. Check the board for what is next.</div></div>')+'</div>';
+}
+function designQueue(){
+  var t=today();
+  return S.posts.filter(function(p){ return isDesignType(p.type)&&p.status==="Idea"&&p.date&&p.date<=addDays(t,21)&&p.date>=addDays(t,-14); })
+    .map(function(p){ return {p:p,due:addDays(p.date,-DESIGN_LEAD)}; })
+    .sort(function(a,b){ return a.due<b.due?-1:a.due>b.due?1:0; });
+}
+
+/* ---------- Bhavana: content pipeline ---------- */
+function homeSocial(){
+  var t=today(), end=addDays(t,7), pp=asPerson("social"), name=pp?pp.name:"Bhavana";
+  var todayP=S.posts.filter(function(p){ return p.date===t&&p.status!=="Live"; });
+  var late=S.posts.filter(function(p){ return p.date<t&&p.date>=addDays(t,-14)&&p.status!=="Live"; });
+  var needDesign=S.posts.filter(function(p){ return isDesignType(p.type)&&p.status==="Idea"&&p.date>=t&&p.date<=end; });
+  var changes=S.posts.filter(function(p){ return p.client_status==="changes"&&p.status!=="Live"; });
+  var line=(todayP.length?plural(todayP.length,"post")+" to publish today":"Nothing to publish today")+(needDesign.length?" · "+needDesign.length+" still waiting on design this week":"")+(changes.length?" · "+plural(changes.length,"client change request"):"");
+  var h=homeHead("social",line);
+  h+='<div class="tiles">'
+   +tile(todayP.length,"Publish today",todayP.length?"do not miss the slot":"clear",todayP.length?"warn":"good","calendar")
+   +tile(late.length,"Late","date passed, not live",late.length?"bad":"good","calendar")
+   +tile(needDesign.length,"Need design","goes live in 7 days",needDesign.length?"warn":"good","calendar")
+   +tile(changes.length,"Client changes","asked by clients",changes.length?"bad":"good","calendar")
+   +'</div>';
+
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Publish today</h2><span class="sub">move each post along as it goes out</span></div><div class="card">'
+   +(todayP.length?todayP.map(function(p){
+      return '<div class="qrow"><span class="chip grey">'+esc(p.type||"Post")+'</span><div class="qmain"><b>'+esc(clientName(p.client_id))+'</b> · '+esc(clip(p.title,90))+'<div class="sub">'+esc(p.status)+(p.product?" · "+esc(p.product):"")+'</div></div>'
+       +'<button class="btn ghost sm" data-act="openpost" data-v="'+p.id+'">Open</button>'+advBtn(p)+'</div>';
+    }).join(""):'<div class="empty">Nothing scheduled for today.</div>')
+   +'</div></div>';
+
+  /* attention list */
+  var items=[];
+  changes.slice(0,6).forEach(function(p){ items.push('<li><span class="chip red">client changes</span> <a href="#" data-act="openpost" data-v="'+p.id+'">'+esc(clientName(p.client_id)+" · "+clip(p.title,60))+'</a> <span class="sub">'+dayTag(p.date)+'</span></li>'); });
+  S.posts.filter(function(p){ return isDesignType(p.type)&&p.status==="Idea"&&p.date>=t&&p.date<=addDays(t,3); }).slice(0,6).forEach(function(p){ items.push('<li><span class="chip amber">not designed</span> <a href="#" data-act="openpost" data-v="'+p.id+'">'+esc(clientName(p.client_id)+" · "+clip(p.title,60))+'</a> <span class="sub">'+whenTag(p.date)+'</span></li>'); });
+  S.clients.filter(function(c){ return c.status!=="Ended"&&c.status!=="Paused"&&socialClient(c)&&smmOwner(c)===name; }).forEach(function(c){
+    var n=S.posts.filter(function(p){ return p.client_id===c.id&&p.date>=t&&p.date<=end; }).length;
+    if(!n) items.push('<li><span class="chip amber">empty runway</span> <a href="#" data-act="opencal" data-v="'+c.id+'">'+esc(c.name)+'</a> <span class="sub">no posts planned in the next 7 days</span></li>');
+  });
+  var sugN=askBadge(); if(sugN) items.push('<li><span class="chip amber">client asks</span> <a href="#" data-act="go" data-v="asks">'+plural(sugN,"client request")+' waiting for Tejas to review</a></li>');
+  var pid=pp?pp.id:null;
+  S.tasks.filter(function(x){ return pid&&x.owner_id===pid&&overdue(x); }).slice(0,5).forEach(function(x){ items.push('<li><span class="chip red">overdue task</span> '+esc(x.title)+' <span class="sub">'+esc(clientName(x.client_id))+' · was due '+fmtD(x.due)+'</span></li>'); });
+  S.leads.filter(function(l){ return l.owner_name===name&&l.stage!=="Won"&&l.stage!=="Lost"&&l.next_date&&l.next_date<=t; }).slice(0,4).forEach(function(l){ items.push('<li><span class="chip blue">follow up</span> <a href="#" data-act="openlead" data-v="'+l.id+'">'+esc(l.name)+'</a> <span class="sub">'+esc(l.stage)+'</span></li>'); });
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Needs your attention</h2><span class="sub">things that will become problems if left</span></div><div class="card"><div class="card-body">'
+   +(items.length?'<ul class="myday" style="margin:0 0 0 18px;padding:0">'+items.slice(0,14).join("")+'</ul>':'<div class="sub">All clear. Nothing is stuck.</div>')+'</div></div></div>';
+
+  /* pipeline board */
+  var win=S.posts.filter(function(p){ return p.date&&p.date>=addDays(t,-14)&&p.date<=end&&(p.status!=="Live"||p.date>=addDays(t,-2)); }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
+  var hint={Idea:"needs design or caption",Designed:"waiting for approval",Approved:"ready to schedule",Scheduled:"queued to go out",Live:"done, last 2 days"};
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Pipeline</h2><span class="sub">late posts and the next 7 days. Tap a card to edit, or use its button to move it on</span><span class="spacer"></span><button class="btn ghost sm" data-act="go" data-v="calendar">Month calendar</button></div><div class="board">'
+   +POST_STATUS.map(function(s){
+      var col=win.filter(function(p){ return p.status===s; });
+      return '<div class="bcol"><h4>'+s+' <span class="chip '+statusChip(s)+'">'+col.length+'</span></h4><div class="bhint">'+hint[s]+'</div>'
+       +(col.length?col.map(function(p){
+          var lt=p.date<t&&p.status!=="Live";
+          return '<div class="bcard'+(lt?" late":"")+'" data-act="openpost" data-v="'+p.id+'" role="button" tabindex="0"><div class="bc-top"><b>'+esc(clientName(p.client_id))+'</b><span class="chip grey">'+esc(p.type||"Post")+'</span></div><div class="bc-t">'+esc(clip(p.title,70))+'</div>'
+           +'<div class="bc-foot"><span class="chip '+(lt?"red":p.date===t?"amber":"grey")+'">'+dayTag(p.date)+'</span>'+(nextStatus(p.status)?'<button class="btn sm ghost" data-act="poststatus" data-v="'+p.id+'" data-k="'+nextStatus(p.status)+'">→ '+nextStatus(p.status)+'</button>':"")+'</div></div>';
+        }).join(""):'<div class="bempty">none</div>')
+       +'</div>';
+    }).join("")+'</div></div>';
+
+  h+=clientRunway(name);
+  h+=personTasks("social");
+  h+=routineCard("social");
+  if(!previewing()) h+=notesCard();
+  return h;
+}
+
+function clientRunway(owner){
+  var t=today(), end=addDays(t,7), mo=thisMonth();
+  var cs=S.clients.filter(function(c){ return c.status!=="Ended"&&c.status!=="Paused"&&socialClient(c)&&(!owner||smmOwner(c)===owner); });
+  if(!cs.length) return "";
+  var rows=cs.map(function(c){
+    var ps=S.posts.filter(function(p){ return p.client_id===c.id; });
+    var m=ps.filter(function(p){ return String(p.date).slice(0,7)===mo; });
+    var live=m.filter(function(p){ return p.status==="Live"; }).length;
+    var wk=ps.filter(function(p){ return p.date>=t&&p.date<=end; }).length;
+    var lt=ps.filter(function(p){ return p.date<t&&p.date>=addDays(t,-14)&&p.status!=="Live"; }).length;
+    var nx=ps.filter(function(p){ return p.date>=t&&p.status!=="Live"; }).sort(function(a,b){ return a.date<b.date?-1:1; })[0];
+    var light=(lt>=2||!wk)?"red":(lt||ps.some(function(p){ return p.client_status==="changes"&&p.status!=="Live"; }))?"amber":"green";
+    return {c:c,m:m.length,live:live,wk:wk,lt:lt,nx:nx,light:light};
+  }).sort(function(a,b){ var o={red:0,amber:1,green:2}; return o[a.light]-o[b.light]; });
+  return '<div class="sec"><div class="sec-head"><h2 class="h-sec">Client runway</h2><span class="sub">is every client covered for the next 7 days?</span></div><div class="card scroll"><table><thead><tr><th></th><th>Client</th><th class="right">Live / planned (month)</th><th class="right">Next 7 days</th><th class="right">Late</th><th>Next post</th></tr></thead><tbody>'
+   +rows.map(function(r){
+      return '<tr><td><span class="chip '+r.light+'">'+(r.light==="green"?"ok":r.light==="amber"?"watch":"gap")+'</span></td><td><a href="#" data-act="opencal" data-v="'+r.c.id+'"><b>'+esc(r.c.name)+'</b></a></td>'
+       +'<td class="right tnum">'+r.live+" / "+r.m+'</td><td class="right tnum">'+(r.wk?r.wk:'<span class="chip red">0</span>')+'</td><td class="right tnum">'+(r.lt?'<span class="chip red">'+r.lt+'</span>':"0")+'</td>'
+       +'<td class="sub">'+(r.nx?esc(dayTag(r.nx.date)+" · "+clip(r.nx.title,34)):"nothing planned")+'</td></tr>';
+    }).join("")+'</tbody></table></div></div>';
+}
+
+/* ---------- Shubham: design queue ---------- */
+function homeDesign(){
+  var t=today(), pp=asPerson("design"), pid=pp?pp.id:null;
+  var q=designQueue();
+  var lateQ=q.filter(function(x){ return x.due<t; });
+  var soon=q.filter(function(x){ return x.due>=t&&x.due<=addDays(t,1); });
+  var wk=q.filter(function(x){ return x.due>addDays(t,1)&&x.due<=addDays(t,7); });
+  var later=q.filter(function(x){ return x.due>addDays(t,7); });
+  var rev=S.posts.filter(function(p){ return isDesignType(p.type)&&p.client_status==="changes"&&p.status!=="Live"; });
+  var sent=S.posts.filter(function(p){ return isDesignType(p.type)&&p.status==="Designed"; }).sort(function(a,b){ return a.date<b.date?-1:1; });
+  var line=q.length?plural(q.length,"design")+" in the queue"+(lateQ.length?" · "+lateQ.length+" behind":" · none behind")+(rev.length?" · "+plural(rev.length,"revision")+" asked":""):"Queue is clear. Nothing waiting on you.";
+  var h=homeHead("design",line);
+  h+='<div class="tiles">'
+   +tile(lateQ.length,"Behind","design due date passed",lateQ.length?"bad":"good")
+   +tile(soon.length,"Due by tomorrow","finish these first",soon.length?"warn":"good")
+   +tile(q.length,"In the queue","next 3 weeks","")
+   +tile(rev.length,"Revisions asked","client wants changes",rev.length?"bad":"good")
+   +tile(sent.length,"With approval","designed, not yet approved","")
+   +'</div>';
+
+  function card(x,tag){
+    var p=x.p, links=[];
+    if(p.reference_link) links.push('<a href="'+esc(p.reference_link)+'" target="_blank" rel="noopener">Reference ↗</a>');
+    if(p.content_link) links.push('<a href="'+esc(p.content_link)+'" target="_blank" rel="noopener">Content ↗</a>');
+    return '<div class="qcard'+(tag==="late"?" late":"")+'"><div class="qc-top"><span class="chip grey">'+esc(p.type||"Post")+'</span><b>'+esc(clientName(p.client_id))+'</b>'+(p.product?'<span class="sub">'+esc(p.product)+'</span>':"")+'<span class="spacer"></span>'
+      +'<span class="chip '+(tag==="late"?"red":tag==="soon"?"amber":"grey")+'">design due '+esc(dayTag(x.due))+'</span></div>'
+      +'<div class="qc-t">'+esc(p.title)+'</div>'
+      +'<div class="sub">Goes live '+esc(wdayShort(p.date)+" "+fmtD(p.date))+(p.remarks?" · Note: "+esc(clip(p.remarks,140)):"")+'</div>'
+      +'<div class="qc-foot">'+links.join(" ")+'<span class="spacer"></span><button class="btn ghost sm" data-act="openpost" data-v="'+p.id+'">Open</button><button class="btn sm" data-act="poststatus" data-v="'+p.id+'" data-k="Designed">Mark designed</button></div></div>';
+  }
+  function group(title,sub,list,tag){
+    if(!list.length) return "";
+    return '<div class="sec"><div class="sec-head"><h2 class="h-sec">'+title+'</h2><span class="sub">'+sub+'</span></div><div class="qgrid">'+list.map(function(x){ return card(x,tag); }).join("")+'</div></div>';
+  }
+  if(rev.length){
+    h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Revisions asked</h2><span class="sub">clients want changes on these</span></div><div class="card">'
+     +rev.map(function(p){ return '<div class="qrow"><span class="chip red">changes</span><div class="qmain"><b>'+esc(clientName(p.client_id))+'</b> · '+esc(clip(p.title,80))+'<div class="sub">'+esc(p.type||"Post")+' · '+whenTag(p.date)+(Number(p.revisions)?" · "+p.revisions+" revision"+(Number(p.revisions)===1?"":"s")+" so far":"")+(p.client_note?" · "+esc(clip(p.client_note,100)):"")+'</div></div><button class="btn sm" data-act="openpost" data-v="'+p.id+'">Open</button></div>'; }).join("")
+     +'</div></div>';
+  }
+  h+=group("Behind","design due date has passed, do these first",lateQ,"late");
+  h+=group("Due today and tomorrow","finish these next",soon,"soon");
+  h+=group("Later this week","",wk,"wk");
+  h+=group("Coming up","next 3 weeks",later.slice(0,8),"later");
+  if(!q.length) h+='<div class="card"><div class="empty">Nothing waiting. New designs appear here as soon as a Static or Carousel is planned.</div></div>';
+
+  if(sent.length){
+    h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">With approval</h2><span class="sub">designed and sent, waiting to be approved</span></div><div class="card scroll"><table><tbody>'
+     +sent.slice(0,8).map(function(p){ return '<tr><td><b>'+esc(clientName(p.client_id))+'</b></td><td>'+esc(clip(p.title,60))+'</td><td class="sub">'+dayTag(p.date)+'</td><td class="right">'+(Number(p.revisions)?'<span class="chip amber">'+p.revisions+' rev</span>':"")+'</td></tr>'; }).join("")
+     +'</tbody></table></div></div>';
+  }
+  h+=personTasks("design");
+  h+=routineCard("design");
+  if(!previewing()) h+=notesCard();
+  return h;
+}
+
+/* ---------- Tejas and Snehal: studio pulse ---------- */
+function postsLate(){ var t=today(); return S.posts.filter(function(p){ return p.date<t&&p.date>=addDays(t,-14)&&p.status!=="Live"; }); }
+function homeBoss(){
+  var t=today(), fin=financeOn(), open=S.tasks.filter(isOpen), od=open.filter(overdue);
+  var stuck=od.filter(function(x){ return x.due<addDays(t,-3); });
+  var loose=open.filter(function(x){ return !x.owner_id||!x.due; });
+  var needT=S.leads.filter(function(l){ return l.needs_tejas&&l.stage!=="Won"&&l.stage!=="Lost"; });
+  var changes=S.posts.filter(function(p){ return p.client_status==="changes"&&p.status!=="Live"; });
+  var late=postsLate();
+  var fuDue=S.leads.filter(function(l){ return l.stage!=="Won"&&l.stage!=="Lost"&&l.next_date&&l.next_date<=t; });
+  var attn=needT.length+loose.length+changes.length+stuck.length;
+  var h=homeHead("boss",attn?plural(attn,"thing")+" need a decision from you today":"Nothing is waiting on you. The studio is running.");
+  h+=goalCard();
+
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Needs you</h2><span class="sub">tap a tile to open the list</span></div><div class="tiles">'
+   +tile(needT.length,"Leads waiting on you","AI team escalated",needT.length?"bad":"good","leads|needs")
+   +tile(askBadge(),"Client asks","from WhatsApp, to review",(S.asks||[]).some(askMissed)?"bad":askBadge()?"warn":"good","asks")
+   +tile(stuck.length,"Stuck 3+ days","overdue tasks, chase these",stuck.length?"bad":"good","tasks|overdue")
+   +tile(loose.length,"No owner or date","invisible work",loose.length?"warn":"good","tasks|loose")
+   +tile(changes.length,"Client changes","asked on posts",changes.length?"warn":"good","calendar")
+   +tile(late.length,"Posts late","date passed, not live",late.length?"bad":"good","calendar")
+   +(fin?(function(){ var un=S.invoices.filter(function(v){ return v.raised&&!v.paid_on; }); return tile(money(sum(un,"amount")),"Outstanding",un.length+" invoice(s) unpaid",un.length?"warn":"good","money"); })():"")
+   +'</div></div>';
+
+  /* team */
+  var hr=new Date().getHours();
+  var team=S.people.filter(function(p){ return p.kind==="team"; });
+  var dq=designQueue();
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Team today</h2><span class="sub">read this instead of asking. Open anyone\'s home to see what they see</span></div><div class="card scroll"><table><thead><tr><th></th><th>Person</th><th class="right">Routine</th><th class="right">Overdue</th><th class="right">Due today</th><th class="right">Open</th><th>Focus</th><th></th></tr></thead><tbody>'
+   +team.map(function(p){
+      var s=statsFor(p.id);
+      var due=S.recurring.filter(function(r){ return dueOn(r,t)&&(r.owner_name===p.name||r.owner_name==="Everyone"); });
+      var done=due.filter(function(r){ return doneRow(r.id,t,p.name); }).length, pend=due.length-done;
+      var rl=roleOf(p.name), focus="", lateN=0;
+      if(rl==="design"){ lateN=dq.filter(function(x){ return x.due<t; }).length; focus=plural(dq.length,"design")+" queued"+(lateN?", "+lateN+" behind":""); }
+      else if(rl==="social"){ var tp=S.posts.filter(function(x){ return x.date===t&&x.status!=="Live"; }).length; lateN=late.length; focus=plural(tp,"post")+" today"+(lateN?", "+lateN+" late":""); }
+      else focus=s.wait?s.wait+" waiting on others":"";
+      var light=(s.od>=3||lateN>=2)?"red":(s.od>0||lateN>0||(pend>0&&hr>=15))?"amber":"green";
+      var act=(rl==="social"||rl==="design")?'<button class="btn ghost sm" data-act="viewas" data-v="'+rl+'">Open home</button>':"";
+      return '<tr><td><span class="chip '+light+'">'+(light==="green"?"ok":light==="amber"?"watch":"stuck")+'</span></td><td><b>'+esc(p.name)+'</b></td>'
+       +'<td class="right tnum"><span class="chip '+(due.length&&!pend?"green":done?"amber":"grey")+'">'+done+"/"+due.length+'</span></td>'
+       +'<td class="right tnum">'+(s.od?'<span class="chip red">'+s.od+'</span>':"0")+'</td><td class="right tnum">'+s.tod+'</td><td class="right tnum">'+s.open+'</td><td class="sub">'+esc(focus)+'</td><td class="right">'+act+'</td></tr>';
+    }).join("")+'</tbody></table></div></div>';
+
+  /* clients */
+  h+=clientRunway("");
+
+  /* pipeline */
+  var openL=S.leads.filter(function(l){ return l.stage!=="Won"&&l.stage!=="Lost"; });
+  var ws=weekStart(), newL=S.leads.filter(function(l){ return l.created_at&&String(l.created_at).slice(0,10)>=ws; }).length;
+  h+='<div class="sec"><div class="sec-head"><h2 class="h-sec">Pipeline</h2><span class="sub">new business</span><span class="spacer"></span><button class="btn ghost sm" data-act="go" data-v="leads">Open leads</button></div><div class="tiles">'
+   +tile(openL.length,"Open leads",money(openL.reduce(function(a,l){ return a+(Number(l.goal_value)||leadGoalValue(l.kind,l.est_value)); },0))+" in play","","leads|open")
+   +tile(newL,"New this week","added since Monday","")
+   +tile(fuDue.length,"Follow-ups due",fuDue.length?"call or message today":"none pending",fuDue.length?"warn":"good","leads|followups")
+   +'</div></div>';
+
+  h+=yesterdayCard();
+  h+=notesCard();
+  return h;
+}
+
+/* ---------- anyone else ---------- */
+function homeMember(){
+  var h=homeHead("member","Here is your day.");
+  h+=myDayCard();
+  h+=personTasks("member");
+  h+=routineCard("member");
+  h+=notesCard();
+  return h;
+}
+function viewHome(){
+  var r=homeRole();
+  return r==="social"?homeSocial():r==="design"?homeDesign():r==="boss"?homeBoss():homeMember();
+}
+
+/* ============================================================ client asks (WhatsApp group reader) */
+var ASK_MISSED_H=4;
+var LANG_NAMES={mr:"Marathi",hi:"Hindi",en:"English","mr-en":"Minglish","hi-en":"Hinglish"};
+function askList(){ return S.asks||[]; }
+function askAge(a){ return (Date.now()-new Date(a.asked_at||a.created_at).getTime())/3600000; }
+function askMissed(a){ return a.status==="suggested"&&askAge(a)>ASK_MISSED_H; }
+function ageText(h){ return h<1?Math.max(1,Math.round(h*60))+" min":h<48?Math.round(h)+"h":Math.round(h/24)+"d"; }
+function askBadge(){ return askList().filter(function(a){ return a.status==="suggested"; }).length; }
+function clientOptions(sel){ return '<option value="">pick client</option>'+S.clients.filter(function(c){ return c.status!=="Ended"; }).map(function(c){ return '<option value="'+esc(c.id)+'"'+(String(c.id)===String(sel)?" selected":"")+'>'+esc(c.name)+'</option>'; }).join(""); }
+function askCard(a,mgr){
+  var lang=LANG_NAMES[a.lang]||a.lang||"", conf=Number(a.confidence), miss=askMissed(a);
+  var h='<div class="qcard'+(miss?" late":"")+'"><div class="qc-top"><b>'+esc(clientName(a.client_id))+'</b>'+(a.asked_by?'<span class="sub">'+esc(a.asked_by)+'</span>':"")
+   +(lang?'<span class="chip grey">'+esc(lang)+'</span>':"")+(conf&&conf<0.6?'<span class="chip amber">unsure</span>':"")
+   +'<span class="spacer"></span><span class="chip '+(miss?"red":"grey")+'">'+ageText(askAge(a))+' ago</span></div>'
+   +'<div class="qc-t">'+esc(a.what)+'</div>'
+   +'<div class="lead-msg">'+esc(a.original)+'</div>'
+   +(a.english&&a.english!==a.original?'<div class="sub">In English: '+esc(a.english)+'</div>':"")
+   +((a.due_date||a.due_text)?'<div class="sub">Wanted by: <b>'+esc(a.due_date?fmtD(a.due_date):"")+'</b>'+(a.due_text?' ("'+esc(a.due_text)+'")':"")+'</div>':"");
+  if(a.status==="suggested"){
+    h+=mgr?'<div class="qc-foot">'+peopleSelect(null,'id="ao-'+a.id+'"',true)+'<input type="date" id="ad-'+a.id+'" value="'+esc(a.due_date||"")+'" style="width:140px"><span class="spacer"></span>'
+         +'<button class="btn ghost sm" data-act="askdismiss" data-v="'+a.id+'">Not a task</button><button class="btn sm" data-act="askapprove" data-v="'+a.id+'">Approve as task</button></div>'
+      :'<div class="sub">Waiting for Tejas to review and assign.</div>';
+  } else if(a.status==="approved"){
+    var tk=byId(S.tasks,a.task_id);
+    h+='<div class="qc-foot"><span class="chip green">task created</span>'+(tk?'<span class="sub">'+esc(tk.status)+(tk.owner_id?" · "+esc(pname(tk.owner_id)):"")+'</span>':"")+'<span class="spacer"></span>'+(mgr?'<button class="btn ghost sm" data-act="askdone" data-v="'+a.id+'">Mark done</button>':"")+'</div>';
+  } else h+='<div class="qc-foot"><span class="chip grey">'+esc(a.status)+'</span></div>';
+  return h+'</div>';
+}
+function viewAsks(){
+  var all=askList(), mgr=isManager(), st=UI.askStatus||"suggested";
+  var sug=all.filter(function(a){ return a.status==="suggested"; }), missed=sug.filter(askMissed);
+  var appr=all.filter(function(a){ return a.status==="approved"; });
+  var groups=S.waGroups||[], live=groups.filter(function(g){ return g.active; }), waiting=groups.filter(function(g){ return !g.active; });
+  var h='<div class="sec-head"><h2 class="h-sec">Client asks</h2><span class="sub">requests picked up from client WhatsApp groups. Nothing becomes a task until Tejas approves it</span></div>';
+  h+='<div class="tiles">'+tile(sug.length,"To review","picked up from chats",sug.length?"warn":"good")
+   +tile(missed.length,"Waiting over "+ASK_MISSED_H+"h","may be missed",missed.length?"bad":"good")
+   +tile(appr.length,"Approved","turned into tasks","")
+   +tile(live.length,"Groups connected",live.length?"reading "+plural(live.length,"group"):"none yet",live.length?"good":"warn")+'</div>';
+  h+='<div class="filters" style="margin-bottom:14px">'+[["suggested","To review"],["approved","Approved"],["done","Done"],["dismissed","Dismissed"],["all","All"]].map(function(s){
+      var n=s[0]==="all"?all.length:all.filter(function(a){ return a.status===s[0]; }).length;
+      return '<button class="chip '+(st===s[0]?"lime":"grey")+'" data-act="askstatus" data-v="'+s[0]+'" style="border:0;cursor:pointer">'+s[1]+' '+n+'</button>'; }).join(" ")+'</div>';
+  var list=all.filter(function(a){ return st==="all"||a.status===st; }).sort(function(a,b){
+    var x=new Date(a.asked_at||a.created_at).getTime(), y=new Date(b.asked_at||b.created_at).getTime(); return st==="suggested"?x-y:y-x; });
+  h+=list.length?'<div class="qgrid">'+list.map(function(a){ return askCard(a,mgr); }).join("")+'</div>'
+    :'<div class="card"><div class="empty">'+(live.length?"Nothing here. When a client asks for something in a connected group, it shows up in To review.":"No groups are connected yet. Add the Stirr Studio number to a client group, then switch it on below.")+'</div></div>';
+
+  h+='<div class="sec" style="margin-top:28px"><div class="sec-head"><h2 class="h-sec">Connected groups</h2><span class="sub">'+(waiting.length?plural(waiting.length,"new group")+" waiting for you to pick the client. ":"")+'Messages are only stored from groups switched on here</span></div><div class="card scroll">'
+   +(groups.length?'<table><thead><tr><th>WhatsApp group</th><th>Client</th><th>Last message</th><th></th></tr></thead><tbody>'
+    +groups.map(function(g){
+      var last=g.last_seen_at?fmtDT(g.last_seen_at):"nothing yet", stale=g.active&&g.last_seen_at&&(Date.now()-new Date(g.last_seen_at).getTime())>3*864e5;
+      return '<tr><td><b>'+esc(g.name||g.jid)+'</b></td><td>'+(mgr&&!g.active?'<select id="gc-'+g.id+'">'+clientOptions(g.client_id)+'</select>':esc(clientName(g.client_id)))+'</td>'
+       +'<td class="sub">'+esc(last)+(stale?' <span class="chip amber">quiet 3d+</span>':"")+'</td><td class="right">'
+       +(mgr?(g.active?'<button class="btn ghost sm" data-act="groupstop" data-v="'+g.id+'">Stop reading</button>':'<button class="btn sm" data-act="groupstart" data-v="'+g.id+'">Start reading</button>'):(g.active?'<span class="chip green">reading</span>':'<span class="chip grey">off</span>'))+'</td></tr>';
+    }).join("")+'</tbody></table>':'<div class="empty">No groups yet. Once the reader is linked and the number is added to a group, the group appears here.</div>')
+   +'</div></div>';
+  return h;
+}
 /* ============================================================ render */
 function render(){
   var root=document.getElementById("root");
   if(!SESSION){ root.innerHTML=loginView(); return; }
   root.innerHTML=shell();
-  var v = UI.tab==="today"?viewToday()
+  var v = UI.tab==="today"?viewHome()
     : UI.tab==="tasks"?viewTasks()
     : UI.tab==="leads"?viewLeads()
     : UI.tab==="clients"?viewClients()
     : UI.tab==="onboard"?viewOnboard()
+    : UI.tab==="asks"?viewAsks()
     : UI.tab==="calendar"?viewCalendar()
     : UI.tab==="money"?(financeOn()?viewMoney():'<div class="card"><div class="empty">The money section is limited to Tejas and Snehal.</div></div>')
     : UI.tab==="perf"?viewPerf()
@@ -535,21 +886,25 @@ function loginView(err,msg){
    +'</form></div>';
 }
 function shell(){
-  var tabs=[["today","Today"],["tasks","Tasks"],["leads","Leads"],["clients","Clients"],["onboard","Onboarding"],["calendar","Calendar"]];
-  if(financeOn()) tabs.push(["money","Money"]);
-  tabs.splice(1,0,["review","Weekly review"]);
-  tabs.push(["perf","Performance"]);
-  tabs.push(["team","Team"]);
+  var role=homeRole(), fin=financeOn();
+  var names={today:"Home",asks:"Client asks",tasks:"Tasks",calendar:"Calendar",clients:"Clients",leads:"Leads",review:"Weekly review",onboard:"Onboarding",money:"Money",perf:"Performance",team:"Team"};
+  var primary=role==="design"?["today","tasks","calendar"]:role==="social"?["today","asks","calendar","tasks","clients"]:role==="boss"?["today","asks","tasks","calendar","leads","clients"].concat(fin?["money"]:[]):["today","tasks","calendar","clients"];
+  var more=["asks","leads","clients","review","onboard","money","perf","team","calendar","tasks"].filter(function(k){ return primary.indexOf(k)<0&&(k!=="money"||fin); });
+  var inMore=more.indexOf(UI.tab)>=0, openMore=inMore||UI.moreOpen;
+  var btn=function(k){ return '<button data-act="tab" data-v="'+k+'" aria-current="'+(UI.tab===k)+'">'+names[k]+(k==="asks"&&askBadge()?' <span class="chip red" style="padding:0 6px">'+askBadge()+'</span>':"")+'</button>'; };
   return '<div class="topbar"><div class="topbar-in">'
    +'<div class="brand">stirr<i></i> <span>control room</span></div>'
    +'<div class="gwrap"><input type="search" id="gsearch" placeholder="Search leads, clients, tasks…" autocomplete="off"><div class="gresults" id="gresults"></div></div>'
    +'<div class="spacer"></div>'
-   +'<div class="me"><b>'+esc(myName())+'</b>'+(financeOn()?' <span class="chip lime">finance</span>':"")
+   +'<div class="me"><b>'+esc(myName())+'</b>'+(fin?' <span class="chip lime">finance</span>':"")
    +' <button class="btn ghost sm" data-act="signout">Sign out</button></div>'
    +'<div class="savestate on" id="savestate">Saved</div>'
    +'</div><nav class="tabs">'
-   + tabs.map(function(t){ return '<button data-act="tab" data-v="'+t[0]+'" aria-current="'+(UI.tab===t[0])+'">'+t[1]+'</button>'; }).join("")
-   +'</nav></div><main id="view"></main>';
+   + primary.map(btn).join("")
+   + '<button class="more-toggle" data-act="moretoggle" aria-expanded="'+openMore+'">'+(openMore?"Less ▴":"More ▾")+'</button>'
+   +'</nav>'
+   +(openMore?'<nav class="tabs more-row">'+more.map(btn).join("")+'</nav>':"")
+   +'</div><main id="view"></main>';
 }
 function tile(v,k,n,cls,go){ return '<div class="tile '+(cls||"")+'"'+(go?' data-act="go" data-v="'+esc(go)+'" role="button" tabindex="0" title="Open this list"':"")+'><div class="k">'+esc(k)+'</div><div class="v tnum">'+esc(v)+'</div><div class="n">'+esc(n)+'</div></div>'; }
 
@@ -1707,6 +2062,23 @@ document.addEventListener("click",function(ev){
   var tag=el.tagName;
   if(tag==="SELECT"||tag==="INPUT"||tag==="TEXTAREA"||tag==="FORM") return;
   var act=el.getAttribute("data-act"), v=el.getAttribute("data-v"), k=el.getAttribute("data-k");
+  if(act==="askstatus"){ UI.askStatus=v; render(); return; }
+  if(act==="askapprove"){
+    var ak=byId(S.asks||[],v); if(!ak) return;
+    var oEl=document.getElementById("ao-"+v), dEl=document.getElementById("ad-"+v);
+    var trow={title:ak.what,client_id:ak.client_id||null,owner_id:(oEl&&oEl.value)||null,due:(dEl&&dEl.value)||null,priority:"P2",status:"Not Started"};
+    run(DB.insert("tasks",trow).then(function(r){ var t2=r||trow; S.tasks.push(t2); ak.status="approved"; ak.task_id=t2.id||null;
+      return DB.update("wa_asks",v,{status:"approved",task_id:ak.task_id}).then(function(){ render(); }); }),"Task created from the client ask"); return;
+  }
+  if(act==="askdismiss"){ var ad=byId(S.asks||[],v); if(!ad) return; ad.status="dismissed"; render(); run(DB.update("wa_asks",v,{status:"dismissed"})); return; }
+  if(act==="askdone"){ var ao=byId(S.asks||[],v); if(!ao) return; ao.status="done"; render(); run(DB.update("wa_asks",v,{status:"done"})); return; }
+  if(act==="groupstart"){ var gs=byId(S.waGroups||[],v), gc=document.getElementById("gc-"+v);
+    if(!gs||!gc||!gc.value){ toast("Pick the client for this group first",true); return; }
+    gs.client_id=gc.value; gs.active=true; render(); run(DB.update("wa_groups",v,{client_id:gs.client_id,active:true}),"Now reading this group"); return; }
+  if(act==="groupstop"){ var gp2=byId(S.waGroups||[],v); if(!gp2) return; gp2.active=false; render(); run(DB.update("wa_groups",v,{active:false}),"Stopped reading this group"); return; }
+  if(act==="viewas"){ UI.viewAs=v==="boss"?"":v; UI.tab="today"; render(); window.scrollTo(0,0); return; }
+  if(act==="moretoggle"){ UI.moreOpen=!UI.moreOpen; render(); return; }
+  if(act==="opencal"){ ev.preventDefault(); UI.tab="calendar"; UI.client=null; UI.post=null; UI.calClient=v; UI.calMonth=""; render(); window.scrollTo(0,0); return; }
   if(act==="go"){
     var gp=String(v||"").split("|"); UI.tab=gp[0]; UI.client=null; UI.post=null;
     if(gp[0]==="tasks"){ UI.tWhoSet=true; UI.tWho=gp[2]==="me"?(myPersonId()||"all"):"all"; UI.tStatus="open"; UI.tClient="all"; UI.taskQ=""; UI.tDue=(gp[1]==="all"?"":(gp[1]||"")); }
